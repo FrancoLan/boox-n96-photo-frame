@@ -55,25 +55,21 @@ public final class MainActivity extends Activity {
 
     private final Handler handler = new Handler();
     private final Random random = new Random();
-    private final ArrayList<File> playlist = new ArrayList<File>();
-    private final ArrayList<File> normalPlaylist = new ArrayList<File>();
+    private final Playback playback = new Playback();
     private FrameView frameView;
     private File rootDir;
     private File cacheDir;
-    private int currentIndex = -1;
-    private int resumeIndex;
     private long minIntervalMs = DEFAULT_MIN_INTERVAL_MS;
     private long maxIntervalMs = DEFAULT_MAX_INTERVAL_MS;
     private long lastSyncAt;
     private boolean active;
     private boolean syncing;
-    private boolean priorityActive;
     private BroadcastReceiver controlReceiver;
 
     private final Runnable advanceRunnable = new Runnable() {
         public void run() {
             if (!active) return;
-            advance();
+            showRelative(1);
             scheduleNext();
         }
     };
@@ -106,17 +102,16 @@ public final class MainActivity extends Activity {
         controlReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 String command = intent.getStringExtra("command");
-                if ("next".equals(command)) { advance(); scheduleNext(); }
+                if ("next".equals(command)) { showRelative(1); scheduleNext(); }
                 else if ("previous".equals(command)) { showRelative(-1); scheduleNext(); }
                 else if ("sync".equals(command)) syncInBackground();
-                else if ("restart".equals(command)) { priorityActive = false; normalPlaylist.clear(); currentIndex = -1; loadCachedPlaylist(); showRelative(1); syncInBackground(); scheduleNext(); }
+                else if ("restart".equals(command)) { loadCachedPlaylist(); syncInBackground(); scheduleNext(); }
                 else if ("disable".equals(command)) finish();
             }
         };
         registerReceiver(controlReceiver, new IntentFilter(ACTION_CONTROL));
         loadIntervals();
         loadCachedPlaylist();
-        if (!playlist.isEmpty()) showRelative(1);
     }
 
     @Override protected void onResume() {
@@ -175,84 +170,61 @@ public final class MainActivity extends Activity {
         handler.postDelayed(advanceRunnable, delay);
     }
 
-    private synchronized void loadCachedPlaylist() {
+    private ArrayList<File> cachedPhotos() {
         File[] files = cacheDir.listFiles();
-        playlist.clear();
+        ArrayList<File> playlist = new ArrayList<File>();
         if (files != null) {
             for (int i = 0; i < files.length; i++) {
                 if (files[i].isFile() && files[i].getName().matches("[a-f0-9]{64}\\.png")) playlist.add(files[i]);
             }
         }
         Collections.sort(playlist);
-        if (currentIndex >= playlist.size()) currentIndex = -1;
+        return playlist;
     }
 
-    private synchronized void showRelative(int delta) {
-        if (playlist.isEmpty()) return;
-        currentIndex = (currentIndex + delta + playlist.size()) % playlist.size();
-        final Bitmap next = BitmapFactory.decodeFile(playlist.get(currentIndex).getAbsolutePath());
+    private void loadCachedPlaylist() {
+        playback.reset(cachedPhotos());
+        displayCurrent();
+    }
+
+    private void showRelative(int delta) {
+        playback.move(delta);
+        displayCurrent();
+    }
+
+    private void displayCurrent() {
+        File current = playback.current();
+        if (current == null) return;
+        Bitmap next = BitmapFactory.decodeFile(current.getAbsolutePath());
         if (next != null) frameView.setBitmap(next);
         hideSystemUi();
     }
 
-    private synchronized void advance() {
-        if (priorityActive && currentIndex + 1 >= playlist.size()) {
-            playlist.clear();
-            playlist.addAll(normalPlaylist);
-            normalPlaylist.clear();
-            priorityActive = false;
-            currentIndex = resumeIndex - 1;
-        }
-        showRelative(1);
-    }
-
-    private synchronized File currentImage() {
-        return currentIndex >= 0 && currentIndex < playlist.size() ? playlist.get(currentIndex) : null;
-    }
-
     private void syncInBackground() {
-        synchronized (this) {
-            if (syncing) return;
-            syncing = true;
-        }
-        final File interrupted = currentImage();
+        if (syncing) return;
+        syncing = true;
         new Thread(new Runnable() {
             public void run() {
                 try {
                     final ArrayList<File> addedPhotos = syncPhotos();
-                    lastSyncAt = System.currentTimeMillis();
+                    final ArrayList<File> files = cachedPhotos();
                     handler.post(new Runnable() {
                         public void run() {
-                            loadCachedPlaylist();
-                            if (!addedPhotos.isEmpty()) {
-                                normalPlaylist.clear();
-                                normalPlaylist.addAll(playlist);
-                                int interruptedIndex = normalPlaylist.indexOf(interrupted);
-                                resumeIndex = interruptedIndex >= 0
-                                        ? (interruptedIndex + 1) % normalPlaylist.size() : 0;
-                                playlist.clear();
-                                for (int i = 0; i < addedPhotos.size(); i++) {
-                                    if (normalPlaylist.contains(addedPhotos.get(i))) playlist.add(addedPhotos.get(i));
-                                }
-                                currentIndex = -1;
-                                priorityActive = !playlist.isEmpty();
-                                if (priorityActive) {
-                                    showRelative(1);
-                                    scheduleNext();
-                                }
-                            } else if (interrupted != null && playlist.contains(interrupted)) {
-                                currentIndex = playlist.indexOf(interrupted);
-                            } else if (!playlist.isEmpty()) {
-                                currentIndex = -1;
-                                showRelative(1);
+                            syncing = false;
+                            lastSyncAt = System.currentTimeMillis();
+                            File displayed = playback.current();
+                            playback.refresh(files, addedPhotos);
+                            if (displayed == null || !displayed.equals(playback.current())) {
+                                displayCurrent();
                                 scheduleNext();
                             }
                         }
                     });
                 } catch (Exception error) {
                     android.util.Log.w("BooxPhotoframe", "Photo sync failed; keeping cache", error);
-                } finally {
-                    synchronized (MainActivity.this) { syncing = false; }
+                    handler.post(new Runnable() {
+                        public void run() { syncing = false; }
+                    });
                 }
             }
         }, "boox-photo-sync").start();

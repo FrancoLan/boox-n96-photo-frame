@@ -48,3 +48,7 @@ While USB storage is exported, Android's sdcard can become unreadable. After mod
 The same update adds optional household-presence gating and a brightness floor for the Kindle frontlight. The ordinary N96 has no frontlight, so no equivalent BOOX light control is added. BOOX Android remains version 1.2.6 / code 12; no new APK installation is needed.
 
 After installing or updating a Mac runtime, complete any incoming-network permission prompt and verify real LAN requests. In device testing, an apparent runtime failure disappeared after the user allowed the new executable's incoming connections; do not assume all builds of a Node major version are broken. Keep private battery diagnostics and household occupancy records out of GitHub.
+
+## BOOX 1.2.7 candidate (versionCode 13)
+
+The UI thread applies a completed cache refresh to the photo currently displayed. Physical buttons, touch, timers and remote commands share the same playback cursor. Verify by advancing from B through C and D during a sync. The next two presses should show E and F. Also verify that one new photo plays once before normal playback resumes. Run scripts/test-playback.sh for the Java regression checks.

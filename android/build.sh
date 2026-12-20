@@ -15,6 +15,7 @@ mkdir -p "$CLASSES_DIR" "$BUILD_DIR/dex"
 javac -encoding UTF-8 -source 7 -target 7 -Xlint:-options \
     -classpath "$ANDROID_JAR" -d "$CLASSES_DIR" \
     "$SCRIPT_DIR/src/io/github/francolan/booxphotoframe/MainActivity.java" \
+    "$SCRIPT_DIR/src/io/github/francolan/booxphotoframe/Playback.java" \
     "$SCRIPT_DIR/src/io/github/francolan/booxphotoframe/BootReceiver.java" \
     "$SCRIPT_DIR/src/io/github/francolan/booxphotoframe/ControlService.java" \
     "$SCRIPT_DIR/src/io/github/francolan/booxphotoframe/ServerFallback.java"

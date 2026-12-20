@@ -2,6 +2,8 @@
 
 Turn an ONYX BOOX N96 running Android 4.0.4 into a low-power Wi-Fi photo frame backed by an iCloud Shared Album.
 
+The Mac displays photo locations in Simplified Chinese when MapKit reports region code CN. Other locations use English. Existing photos refresh automatically during synchronization.
+
 The Mac companion downloads the shared album, reverse-geocodes photo coordinates, renders 1072×1448 grayscale images with location and capture time, and serves a checksum-verified manifest. The Android client keeps an offline cache and changes photos every 10–20 minutes.
 
 ## Highlights
